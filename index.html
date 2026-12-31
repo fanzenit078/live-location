@@ -114,14 +114,17 @@
 
   <div class="keynotice hide" id="keyNotice">
     <div class="box">
-      <b>Карта Яндекса не загрузилась</b>
-      Проверьте, что ключ вписан в файл и активен. Трансляция и скорость при этом продолжают работать.
+      <b>Карта не загрузилась</b>
+      <span id="keyNoticeText">Проверьте, что ключ вписан в файл и активен. Трансляция и скорость при этом продолжают работать.</span>
     </div>
   </div>
 
   <div class="topbar">
     <div class="chip" id="vStatus"><span class="dot"></span><span id="vStatusText">Подключение…</span></div>
-    <a class="btnlink hide" id="vFollow" href="#">Показать</a>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="chip" id="vMapProvider">Карта: —</div>
+      <a class="btnlink hide" id="vFollow" href="#">Показать</a>
+    </div>
   </div>
   <div class="panel">
     <div class="who" id="vWho">Трансляция местоположения</div>
@@ -300,8 +303,22 @@
 
     followBtn.onclick=function(e){ e.preventDefault(); follow=!follow; followBtn.textContent = follow ? "Отслеживание ✓" : "Показать"; followBtn.classList.toggle("hide", follow); if(follow && lastData && mapApi) mapApi.flyTo(lastData.lat,lastData.lon,16); };
 
-    createYandexMap().then(function(api){ mapApi = api; }).catch(function(){
-      document.getElementById("keyNotice").classList.remove("hide");
+    var provEl = document.getElementById("vMapProvider");
+    function setProvider(t){ provEl.textContent = t; }
+    function showNote(t){ document.getElementById("keyNoticeText").textContent = t; document.getElementById("keyNotice").classList.remove("hide"); }
+
+    // Сначала пробуем Яндекс; если он не поднялся — автоматически едем на OpenStreetMap.
+    setProvider("Карта: определяю…");
+    createYandexMap().then(function(api){
+      mapApi = api; setProvider("Карта: Яндекс");
+    }).catch(function(err){
+      createOsmMap().then(function(api){
+        mapApi = api; setProvider("Карта: OpenStreetMap");
+        toast("Яндекс не ответил — показываю OpenStreetMap");
+      }).catch(function(e2){
+        setProvider("Карта: нет");
+        showNote("Карта не загрузилась. Яндекс: " + ((err&&err.message)||"?") + ". OpenStreetMap: " + ((e2&&e2.message)||"?"));
+      });
     });
 
     // --- MQTT: слушаем позицию ---
@@ -363,9 +380,10 @@
   function createYandexMap(){
     return loadYmaps(YANDEX_API_KEY).then(function(){
       return new Promise(function(res,rej){
+        var done=false;
         if(!window.ymaps || !window.ymaps.Map) return rej(new Error("API не загрузился"));
-        window.ymaps.ready(function(){ res(window.ymaps); });
-        setTimeout(function(){ if(!window.ymaps) rej(new Error("Таймаут")); }, 12000);
+        window.ymaps.ready(function(){ done=true; res(window.ymaps); });
+        setTimeout(function(){ if(!done) rej(new Error("Яндекс не ответил за 10 секунд")); }, 10000);
       });
     }).then(function(ymaps){
       var map = new ymaps.Map("map", {
@@ -400,6 +418,51 @@
       }
       function addTrailPoint(){ /* trail update handled in setPos */ }
       function flyTo(lat,lon,zoom){ try{ map.setCenter([lat,lon], zoom||map.getZoom(), {duration:400}); }catch(e){} }
+
+      return { setPos:setPos, addTrailPoint:addTrailPoint, flyTo:flyTo };
+    });
+  }
+
+  /* ============================================================
+     Резервная карта: OpenStreetMap (Leaflet) — если Яндекс недоступен
+     ============================================================ */
+  function loadScriptOnce(src){
+    return new Promise(function(res,rej){
+      var s=document.createElement("script"); s.src=src; s.async=true;
+      s.onload=function(){ res(); }; s.onerror=function(){ rej(new Error("Не загрузилось: "+src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadCssOnce(href){
+    return new Promise(function(res,rej){
+      var l=document.createElement("link"); l.rel="stylesheet"; l.href=href;
+      l.onload=function(){ res(); }; l.onerror=function(){ rej(new Error("Не загрузилось: "+href)); };
+      document.head.appendChild(l);
+    });
+  }
+  function createOsmMap(){
+    return Promise.all([
+      loadCssOnce("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"),
+      loadScriptOnce("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
+    ]).then(function(){
+      if(!window.L) throw new Error("Leaflet не загрузился");
+      var map = L.map("map", { zoomControl:true }).setView([0,0], 2);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"© OpenStreetMap" }).addTo(map);
+
+      var marker = L.circleMarker([0,0], { radius:9, color:"#04120a", weight:3, fillColor:"#22c55e", fillOpacity:1 }).addTo(map);
+      var halo   = L.circleMarker([0,0], { radius:18, color:"#22c55e", weight:1, fillColor:"#22c55e", fillOpacity:.15 }).addTo(map);
+      var trail  = L.polyline([], { color:"#22c55e", weight:4, opacity:.75 }).addTo(map);
+      var pts=[];
+
+      function setPos(lat,lon,acc){
+        var ll=[lat,lon];
+        marker.setLatLng(ll); halo.setLatLng(ll);
+        if(acc!=null) halo.setRadius(Math.min(Math.max(acc,10),200));
+        pts.push(ll); if(pts.length>800) pts=pts.slice(-800);
+        trail.setLatLngs(pts);
+      }
+      function addTrailPoint(){ /* обновляется в setPos */ }
+      function flyTo(lat,lon,zoom){ try{ map.setView([lat,lon], zoom||map.getZoom(), {animate:true}); }catch(e){} }
 
       return { setPos:setPos, addTrailPoint:addTrailPoint, flyTo:flyTo };
     });
