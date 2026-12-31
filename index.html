@@ -110,6 +110,8 @@
     </div>
     <div class="shareRow" id="shareRow"></div>
     <div class="hint" id="shareHint">Отправьте ссылку любым удобным способом — человек по ней увидит вашу точку на карте.</div>
+    <div class="hint" id="sendInfo">—</div>
+    <div class="hint" id="roomInfo"></div>
     <button class="ghost" id="stopBtn">Остановить трансляцию</button>
   </div>
 </div>
@@ -134,6 +136,7 @@
   </div>
   <div class="panel">
     <div class="who" id="vWho">Трансляция местоположения</div>
+    <div class="hint" id="vRoom"></div>
     <div class="grid">
       <div><div class="k">Скорость</div><div class="v" id="vSpeed">— <small>км/ч</small></div></div>
       <div><div class="k">Точность</div><div class="v" id="vAcc">— <small>м</small></div></div>
@@ -193,7 +196,7 @@
     function showErr(t){ errEl.textContent = t; errEl.classList.remove("hide"); }
     function hideErr(){ errEl.classList.add("hide"); }
 
-    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null;
+    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null, sentCount=0;
     var lastPos=null, prevFix=null, endsAt=0;
 
     document.getElementById("startBtn").onclick = function(){
@@ -216,6 +219,7 @@
         var u = new URL(location.href);
         u.searchParams.set("room", roomId);
         document.getElementById("shareLink").value = u.toString();
+        document.getElementById("roomInfo").textContent = "Код комнаты: " + roomId + " · сборка 9";
 
         document.getElementById("setup").classList.add("hide");
         document.getElementById("live").classList.remove("hide");
@@ -279,7 +283,9 @@
         if(!lastPos) return;
         var body = JSON.stringify(lastPos);
         try{ client.publish(topic, body, {retain:true, qos:0}); }catch(e){}
+        sentCount++;
         try{ fetch("https://ntfy.sh/"+ntfyTopic, {method:"POST", body:body}).catch(function(){}); }catch(e){}
+        document.getElementById("sendInfo").textContent = "Отправлено пакетов: " + sentCount + " · MQTT: " + (client.connected ? "связь есть" : "нет связи");
       }
       function publishEnded(){
         var body = JSON.stringify({ended:Date.now()});
@@ -387,6 +393,7 @@
 
     var WAIT_TEXT = "Ждём данные. Тот, кто делится, должен держать свою страницу открытой и разрешить геолокацию.";
     function waitUI(){ setStatus("wait","Ждём данные…"); document.getElementById("vWho").textContent = WAIT_TEXT; }
+    document.getElementById("vRoom").textContent = "Комната: " + room + " · сборка 9";
 
     // Канал 1: MQTT (broker.emqx.io)
     var client = mqtt.connect(BROKER, { clientId:"loc-sub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
