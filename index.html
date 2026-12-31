@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Read when the team wants the live-location sharing app: one HTML file, broadcaster picks a duration and shares a link, the other person sees position and speed on a map.">
-<title>Трансляция местоположения</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<meta name="description" content="Read when the team wants the live-location sharing app on Yandex Maps (JS API 2.1): one HTML file, broadcaster picks a duration and shares a link, the other person sees position and speed.">
+<title>Трансляция местоположения — Яндекс.Карты</title>
 <style>
   :root{
     --bg:#0f1216; --panel:#171c22; --panel2:#1f2630; --line:#2b333d;
@@ -27,25 +26,15 @@
   .durs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .dur{
     background:var(--panel2);border:1px solid var(--line);color:var(--text);
-    border-radius:12px;padding:12px 6px;font-size:14px;cursor:pointer;text-align:center;
-    transition:.15s;
+    border-radius:12px;padding:12px 6px;font-size:14px;cursor:pointer;text-align:center;transition:.15s;
   }
   .dur:hover{border-color:#3d4650}
   .dur.sel{background:var(--accent);border-color:var(--accent);color:#04120a;font-weight:600}
-  input[type=text],input[type=tel]{
-    width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
-    border-radius:12px;padding:12px 14px;font-size:15px;outline:none;
-  }
+  input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px 14px;font-size:15px;outline:none}
   input:focus{border-color:var(--accent)}
-  button.primary{
-    width:100%;background:var(--accent);border:none;color:#04120a;font-weight:700;
-    font-size:16px;padding:16px;border-radius:14px;cursor:pointer;margin-top:6px;
-  }
+  button.primary{width:100%;background:var(--accent);border:none;color:#04120a;font-weight:700;font-size:16px;padding:16px;border-radius:14px;cursor:pointer;margin-top:6px}
   button.primary:hover{background:var(--accent2)}
-  button.ghost{
-    width:100%;background:transparent;border:1px solid var(--line);color:var(--text);
-    font-size:15px;padding:13px;border-radius:12px;cursor:pointer;margin-top:10px;
-  }
+  button.ghost{width:100%;background:transparent;border:1px solid var(--line);color:var(--text);font-size:15px;padding:13px;border-radius:12px;cursor:pointer;margin-top:10px}
   button.ghost:hover{border-color:#46505c}
   .hide{display:none !important}
   .status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-bottom:14px}
@@ -59,39 +48,31 @@
   .linkbox input{font-size:13px}
   .copy{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:0 16px;cursor:pointer;white-space:nowrap}
   .copy:hover{border-color:var(--accent)}
-  .toast{
-    position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
-    background:var(--accent);color:#04120a;font-weight:600;padding:10px 18px;border-radius:12px;
-    opacity:0;pointer-events:none;transition:.25s;font-size:14px;z-index:9999;
-  }
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent);color:#04120a;font-weight:600;padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;font-size:14px;z-index:9999}
   .toast.show{opacity:1}
   .err{background:#3b1416;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
 
   /* Viewer */
   #viewer{position:fixed;inset:0}
   #map{position:absolute;inset:0;background:#0b0e12}
-  .panel{
-    position:absolute;left:12px;right:12px;bottom:12px;z-index:500;
-    background:rgba(23,28,34,.94);backdrop-filter:blur(8px);
-    border:1px solid var(--line);border-radius:16px;padding:14px 16px;
-  }
+  .panel{position:absolute;left:12px;right:12px;bottom:12px;z-index:500;background:rgba(23,28,34,.94);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
   .panel .who{font-size:15px;font-weight:600;margin-bottom:8px}
   .panel .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   .panel .k{font-size:11px;color:var(--muted);margin-bottom:2px}
   .panel .v{font-size:18px;font-weight:700}
   .panel .v small{font-size:11px;font-weight:400;color:var(--muted)}
-  .topbar{
-    position:absolute;top:12px;left:12px;right:12px;z-index:500;display:flex;justify-content:space-between;
-    gap:8px;pointer-events:none;
-  }
-  .chip{
-    pointer-events:auto;background:rgba(23,28,34,.94);border:1px solid var(--line);
-    border-radius:999px;padding:8px 14px;font-size:13px;color:var(--text);display:flex;align-items:center;gap:7px;
-  }
+  .topbar{position:absolute;top:12px;left:12px;right:12px;z-index:500;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+  .chip{pointer-events:auto;background:rgba(23,28,34,.94);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;color:var(--text);display:flex;align-items:center;gap:7px}
   .chip.warn{border-color:var(--warn);color:#fde68a}
   .chip.dead{border-color:var(--danger);color:#fecaca}
   .chip .dot{background:currentColor;animation:none}
   a.btnlink{pointer-events:auto;background:var(--accent);color:#04120a;font-weight:700;border-radius:999px;padding:8px 14px;font-size:13px;text-decoration:none}
+
+  .keynotice{position:absolute;inset:0;z-index:600;display:flex;align-items:center;justify-content:center;padding:24px}
+  .keynotice .box{max-width:460px;background:rgba(23,28,34,.97);border:1px solid var(--warn);border-radius:16px;padding:20px 22px;font-size:14px;line-height:1.5}
+  .keynotice b{display:block;font-size:16px;margin-bottom:8px;color:#fde68a}
+  .keynotice code{background:#0b0e12;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12.5px}
+  .ymaps-2-1-79-copyright{opacity:.75}
 </style>
 </head>
 <body>
@@ -99,7 +80,7 @@
 <!-- ================= BROADCASTER ================= -->
 <div id="broadcaster" class="wrap">
   <h1>Поделиться местоположением</h1>
-  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте.</p>
+  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса.</p>
 
   <div class="card" id="setup">
     <div class="label">Ваше имя (необязательно)</div>
@@ -114,18 +95,15 @@
 
   <div class="card hide" id="live">
     <div class="status"><span class="dot"></span><span id="liveStatus">Трансляция идёт</span></div>
-
     <div class="stat">
       <div class="box"><div class="k">Скорость</div><div class="v" id="bSpeed">— <small>км/ч</small></div></div>
       <div class="box"><div class="k">Осталось</div><div class="v" id="bLeft">—</div></div>
     </div>
-
     <div class="label" style="margin-top:14px">Ссылка для получателя</div>
     <div class="linkbox">
       <input type="text" id="shareLink" readonly>
       <button class="copy" id="copyBtn">Копировать</button>
     </div>
-
     <button class="ghost" id="stopBtn">Остановить трансляцию</button>
   </div>
 </div>
@@ -133,6 +111,14 @@
 <!-- ================= VIEWER ================= -->
 <div id="viewer" class="hide">
   <div id="map"></div>
+
+  <div class="keynotice hide" id="keyNotice">
+    <div class="box">
+      <b>Карта Яндекса не загрузилась</b>
+      Проверьте, что ключ вписан в файл и активен. Трансляция и скорость при этом продолжают работать.
+    </div>
+  </div>
+
   <div class="topbar">
     <div class="chip" id="vStatus"><span class="dot"></span><span id="vStatusText">Подключение…</span></div>
     <a class="btnlink hide" id="vFollow" href="#">Показать</a>
@@ -149,33 +135,33 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script>
 (function(){
   "use strict";
 
+  /* ==========================================================
+     API-ключ Яндекс.Карт (JavaScript API 2.1).
+     ========================================================== */
+  var YANDEX_API_KEY = "743416a8-78a6-4ff2-a0d1-e168828cd3a7";
+
   var BROKER = "wss://broker.emqx.io:8084/mqtt"; // публичный брокер, без регистрации
   var TOPIC_BASE = "eesel-live-location/";
-  var PUBLISH_MS = 5000;   // как часто отправлять позицию
-  var STALE_MS   = 20000;  // если дольше нет данных — считаем сигнал потерянным
+  var PUBLISH_MS = 5000;
+  var STALE_MS   = 20000;
 
   var params = new URLSearchParams(location.search);
   var room = params.get("room");
 
   var toastEl = document.getElementById("toast");
-  function toast(msg){
-    toastEl.textContent = msg;
-    toastEl.classList.add("show");
-    setTimeout(function(){ toastEl.classList.remove("show"); }, 1800);
-  }
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); setTimeout(function(){ toastEl.classList.remove("show"); }, 1800); }
   function kmh(ms){ return ms==null ? null : ms*3.6; }
 
   if (room) initViewer(room);
   else initBroadcaster();
 
   /* ============================================================
-     BROADCASTER
+     BROADCASTER (без карты — только слежение и отправка)
      ============================================================ */
   function initBroadcaster(){
     document.getElementById("broadcaster").classList.remove("hide");
@@ -184,18 +170,13 @@
       {label:"15 мин", min:15}, {label:"30 мин", min:30}, {label:"1 час", min:60},
       {label:"2 часа", min:120}, {label:"8 часов", min:480}, {label:"Пока не стоп", min:0}
     ];
-    var chosen = 60; // по умолчанию 1 час
+    var chosen = 60;
     var dursEl = document.getElementById("durs");
     DURS.forEach(function(d){
       var b = document.createElement("button");
       b.className = "dur" + (d.min===chosen ? " sel" : "");
-      b.type = "button";
-      b.textContent = d.label;
-      b.onclick = function(){
-        chosen = d.min;
-        Array.prototype.forEach.call(dursEl.children, function(c){ c.classList.remove("sel"); });
-        b.classList.add("sel");
-      };
+      b.type = "button"; b.textContent = d.label;
+      b.onclick = function(){ chosen = d.min; Array.prototype.forEach.call(dursEl.children, function(c){ c.classList.remove("sel"); }); b.classList.add("sel"); };
       dursEl.appendChild(b);
     });
 
@@ -203,55 +184,36 @@
     function showErr(t){ errEl.textContent = t; errEl.classList.remove("hide"); }
     function hideErr(){ errEl.classList.add("hide"); }
 
-    var started = false;
-    var watchId = null, timer = null, stopTimeout = null;
-    var lastPos = null, prevFix = null;
-    var endsAt = 0;
+    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null;
+    var lastPos=null, prevFix=null, endsAt=0;
 
     document.getElementById("startBtn").onclick = function(){
       if(!navigator.geolocation){ showErr("Браузер не поддерживает геолокацию."); return; }
       if(!window.isSecureContext){
-        showErr("Для доступа к геолокации страница должна открываться по https (или с localhost). Разместите файл на хостинге — например, GitHub Pages, Netlify или Cloudflare Pages — и откройте по https.");
+        showErr("Для доступа к геолокации страница должна открываться по https (или с localhost). Разместите файл на хостинге и откройте по https.");
         return;
       }
       hideErr();
 
       var roomId = makeRoom();
       var name = (document.getElementById("name").value||"").trim();
-      var client = mqtt.connect(BROKER, {
-        clientId: "loc-pub-" + Math.random().toString(16).slice(2,10),
-        reconnectPeriod: 2000, connectTimeout: 8000
-      });
+      var client = mqtt.connect(BROKER, { clientId: "loc-pub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
       var topic = TOPIC_BASE + roomId;
 
       client.on("connect", function(){
-        started = true;
         endsAt = chosen ? Date.now() + chosen*60000 : 0;
 
-        // ссылка для получателя
         var u = new URL(location.href);
         u.searchParams.set("room", roomId);
-        var link = u.toString();
-        var input = document.getElementById("shareLink");
-        input.value = link;
+        document.getElementById("shareLink").value = u.toString();
 
         document.getElementById("setup").classList.add("hide");
         document.getElementById("live").classList.remove("hide");
 
-        if (navigator.share){
-          // мобильные — дадим быстрый способ отправить
-        }
-
-        // следим за позицией
-        watchId = navigator.geolocation.watchPosition(onFix, onGeoErr, {
-          enableHighAccuracy: true, maximumAge: 0, timeout: 20000
-        });
-
-        // регулярная отправка
+        watchId = navigator.geolocation.watchPosition(onFix, onGeoErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
         timer = setInterval(publish, PUBLISH_MS);
         publish();
 
-        // автозавершение по длительности
         if (chosen){
           stopTimeout = setTimeout(function(){
             client.publish(topic, JSON.stringify({ended:Date.now()}), {retain:true});
@@ -262,198 +224,198 @@
           document.getElementById("bLeft").textContent = "∞";
         }
       });
-
-      client.on("error", function(e){ showErr("Не удалось подключиться к серверу трансляции. Проверьте интернет и попробуйте снова."); });
-      client.on("reconnect", function(){ /* молча пытаемся снова */ });
+      client.on("error", function(){ showErr("Не удалось подключиться к серверу трансляции. Проверьте интернет и попробуйте снова."); });
 
       function onFix(p){
         var spd = p.coords.speed;
         if ((spd==null) && prevFix){
-          var dt = (p.timestamp - prevFix.timestamp)/1000;
-          if (dt>0){
-            var dist = haversine(prevFix.coords.latitude, prevFix.coords.longitude, p.coords.latitude, p.coords.longitude);
-            var v = dist/dt;
-            if (v>=0 && v<80) spd = v; // отсекаем явные скачки GPS
+          var dt=(p.timestamp-prevFix.timestamp)/1000;
+          if(dt>0){
+            var dist=haversine(prevFix.coords.latitude,prevFix.coords.longitude,p.coords.latitude,p.coords.longitude);
+            var v=dist/dt; if(v>=0 && v<80) spd=v;
           }
         }
-        prevFix = p;
-        lastPos = {
-          t: Date.now(),
-          lat: p.coords.latitude,
-          lon: p.coords.longitude,
-          acc: p.coords.accuracy!=null ? Math.round(p.coords.accuracy) : null,
-          spd: spd!=null ? +spd.toFixed(2) : null,
-          name: name,
-          started: endsAt ? endsAt - chosen*60000 : Date.now(),
-          ends: endsAt || null
+        prevFix=p;
+        lastPos={
+          t:Date.now(), lat:p.coords.latitude, lon:p.coords.longitude,
+          acc:p.coords.accuracy!=null?Math.round(p.coords.accuracy):null,
+          spd:spd!=null?+spd.toFixed(2):null, name:name,
+          ends: endsAt||null
         };
-        var el = kmh(lastPos.spd);
-        document.getElementById("bSpeed").innerHTML = (el==null ? "—" : Math.round(el)) + " <small>км/ч</small>";
+        var el=kmh(lastPos.spd);
+        document.getElementById("bSpeed").innerHTML = (el==null?"—":Math.round(el)) + " <small>км/ч</small>";
       }
-
       function onGeoErr(e){
-        var msg = "Не удалось получить местоположение.";
-        if (e && e.code===1) msg = "Доступ к геолокации запрещён. Разрешите его в настройках браузера и попробуйте снова.";
-        else if (e && e.code===2) msg = "Местоположение недоступно. Проверьте, включён ли GPS/определение местоположения.";
-        else if (e && e.code===3) msg = "Не удалось определить местоположение вовремя. Попробуйте ещё раз.";
+        var msg="Не удалось получить местоположение.";
+        if(e&&e.code===1) msg="Доступ к геолокации запрещён. Разрешите его в настройках браузера и попробуйте снова.";
+        else if(e&&e.code===2) msg="Местоположение недоступно. Проверьте, включён ли GPS/определение местоположения.";
+        else if(e&&e.code===3) msg="Не удалось определить местоположение вовремя. Попробуйте ещё раз.";
         showErr(msg);
       }
-
-      function publish(){
-        if (!lastPos) return;
-        client.publish(topic, JSON.stringify(lastPos), {retain:true, qos:0});
-      }
-
+      function publish(){ if(lastPos) client.publish(topic, JSON.stringify(lastPos), {retain:true, qos:0}); }
       function tickCountdown(){
-        var left = endsAt - Date.now();
-        if (left<=0){ document.getElementById("bLeft").textContent = "0 мин"; return; }
-        var m = Math.ceil(left/60000);
-        document.getElementById("bLeft").textContent = m + " мин";
-        if (started) setTimeout(tickCountdown, 15000);
+        if(!endsAt) return;
+        var left=endsAt-Date.now();
+        document.getElementById("bLeft").textContent = left<=0 ? "0 мин" : Math.ceil(left/60000)+" мин";
+        countdownTimer=setTimeout(tickCountdown,15000);
       }
 
-      document.getElementById("copyBtn").onclick = function(){
-        var v = document.getElementById("shareLink").value;
-        copyText(v).then(function(){ toast("Ссылка скопирована"); }, function(){ toast("Скопируйте вручную"); });
+      document.getElementById("copyBtn").onclick=function(){
+        copyText(document.getElementById("shareLink").value).then(function(){toast("Ссылка скопирована");},function(){toast("Скопируйте вручную");});
       };
-      if (navigator.share){
-        var sb = document.createElement("button");
-        sb.className = "ghost"; sb.textContent = "Отправить ссылку…";
-        sb.onclick = function(){
-          navigator.share({title:"Моё местоположение", text:"Смотри, где я сейчас:", url:document.getElementById("shareLink").value}).catch(function(){});
-        };
+      if(navigator.share){
+        var sb=document.createElement("button");
+        sb.className="ghost"; sb.textContent="Отправить ссылку…";
+        sb.onclick=function(){ navigator.share({title:"Моё местоположение", text:"Смотри, где я сейчас:", url:document.getElementById("shareLink").value}).catch(function(){}); };
         document.getElementById("live").appendChild(sb);
       }
-
-      document.getElementById("stopBtn").onclick = function(){
-        var wasChosen = chosen;
-        chosen = 0;
+      document.getElementById("stopBtn").onclick=function(){
         client.publish(topic, JSON.stringify({ended:Date.now()}), {retain:true});
-        chosen = wasChosen;
         finish("Трансляция остановлена");
       };
-
       function finish(reason){
-        started = false;
-        if (watchId!=null) navigator.geolocation.clearWatch(watchId);
-        if (timer) clearInterval(timer);
-        if (stopTimeout) clearTimeout(stopTimeout);
-        document.getElementById("liveStatus").textContent = reason;
-        document.getElementById("live").querySelector(".dot").style.background = "#93a1b0";
-        document.getElementById("stopBtn").disabled = true;
+        if(watchId!=null) navigator.geolocation.clearWatch(watchId);
+        if(timer) clearInterval(timer);
+        if(stopTimeout) clearTimeout(stopTimeout);
+        if(countdownTimer) clearTimeout(countdownTimer);
+        document.getElementById("liveStatus").textContent=reason;
+        document.getElementById("live").querySelector(".dot").style.background="#93a1b0";
+        document.getElementById("stopBtn").disabled=true;
         setTimeout(function(){ try{ client.end(true); }catch(e){} }, 800);
       }
     };
   }
 
   /* ============================================================
-     VIEWER
+     VIEWER (карта Яндекса 2.1 + статистика)
      ============================================================ */
   function initViewer(room){
     document.getElementById("viewer").classList.remove("hide");
 
-    var map = L.map("map", {zoomControl:true, attributionControl:true}).setView([0,0],2);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19, attribution: "© OpenStreetMap"
-    }).addTo(map);
+    var mapApi = null; // {setPos, addTrailPoint, flyTo}
+    var follow = true, first = true, lastData = null;
 
-    var marker = L.circleMarker([0,0], {
-      radius:9, color:"#04120a", weight:3, fillColor:"#22c55e", fillOpacity:1
+    var vStatusEl=document.getElementById("vStatus"), vStatusText=document.getElementById("vStatusText");
+    var followBtn=document.getElementById("vFollow");
+
+    followBtn.onclick=function(e){ e.preventDefault(); follow=!follow; followBtn.textContent = follow ? "Отслеживание ✓" : "Показать"; followBtn.classList.toggle("hide", follow); if(follow && lastData && mapApi) mapApi.flyTo(lastData.lat,lastData.lon,16); };
+
+    createYandexMap().then(function(api){ mapApi = api; }).catch(function(){
+      document.getElementById("keyNotice").classList.remove("hide");
     });
-    var halo = L.circleMarker([0,0], {radius:18, color:"#22c55e", weight:1, fillOpacity:.15, fillColor:"#22c55e"});
-    var trail = L.polyline([], {color:"#22c55e", weight:3, opacity:.6});
-    var follow = true, first = true, lastData = null, gotData = false;
 
-    var vStatusEl = document.getElementById("vStatus");
-    var vStatusText = document.getElementById("vStatusText");
-    var followBtn = document.getElementById("vFollow");
-
-    followBtn.onclick = function(e){
-      e.preventDefault();
-      follow = !follow;
-      if (follow && lastData) map.setView([lastData.lat, lastData.lon], 16);
-      followBtn.textContent = follow ? "Отслеживание ✓" : "Показать";
-      followBtn.classList.toggle("hide", follow && !lastData);
-    };
-    map.on("dragstart", function(){ follow = false; followBtn.classList.remove("hide"); followBtn.textContent = "Показать"; });
-
-    var client = mqtt.connect(BROKER, {
-      clientId: "loc-sub-" + Math.random().toString(16).slice(2,10),
-      reconnectPeriod: 2000, connectTimeout: 8000
-    });
+    // --- MQTT: слушаем позицию ---
+    var client = mqtt.connect(BROKER, { clientId:"loc-sub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
     var topic = TOPIC_BASE + room;
 
-    client.on("connect", function(){
-      setStatus("wait", "Ждём данные…");
-      client.subscribe(topic, {qos:0}, function(err){
-        if (err) setStatus("dead", "Ошибка подписки");
-      });
-      client.subscribe(topic, {qos:0});
-    });
-    client.on("error", function(){ setStatus("dead", "Нет связи с сервером"); });
+    client.on("connect", function(){ setStatus("wait","Ждём данные…"); client.subscribe(topic, {qos:0}); });
+    client.on("error", function(){ setStatus("dead","Нет связи с сервером"); });
     client.on("message", function(t, payload){
-      var d;
-      try { d = JSON.parse(payload.toString()); } catch(e){ return; }
+      var d; try{ d=JSON.parse(payload.toString()); }catch(e){ return; }
 
-      if (d.ended){
-        setStatus("dead", "Трансляция завершена");
-        document.getElementById("vWho").textContent = "Трансляция завершена";
+      if(d.ended){
+        setStatus("dead","Трансляция завершена");
+        document.getElementById("vWho").textContent="Трансляция завершена";
         return;
       }
-      lastData = d; gotData = true;
+      lastData=d;
 
-      var ll = [d.lat, d.lon];
-      marker.setLatLng(ll); marker.addTo(map);
-      halo.setLatLng(ll); halo.addTo(map); halo.setRadius(d.acc ? Math.min(Math.max(d.acc,10),200) : 18);
-      trail.addLatLng(ll); trail.addTo(map);
+      if(mapApi){
+        mapApi.setPos(d.lat,d.lon,d.acc);
+        mapApi.addTrailPoint(d.lat,d.lon);
+        if(first || follow){ mapApi.flyTo(d.lat,d.lon, first?16:undefined); first=false; }
+      }
 
-      if (first || follow){ map.setView(ll, first?16:map.getZoom(), {animate:!first}); first=false; }
-      followBtn.classList.toggle("hide", follow);
-
-      document.getElementById("vWho").textContent = d.name ? "Местоположение: " + d.name : "Трансляция местоположения";
-      var el = kmh(d.spd);
-      document.getElementById("vSpeed").innerHTML = (el==null ? "—" : Math.round(el)) + " <small>км/ч</small>";
-      document.getElementById("vAcc").innerHTML = (d.acc==null ? "—" : d.acc) + " <small>м</small>";
-      setStatus("ok", "В эфире");
+      document.getElementById("vWho").textContent = d.name ? "Местоположение: "+d.name : "Трансляция местоположения";
+      var el=kmh(d.spd);
+      document.getElementById("vSpeed").innerHTML = (el==null?"—":Math.round(el)) + " <small>км/ч</small>";
+      document.getElementById("vAcc").innerHTML = (d.acc==null?"—":d.acc) + " <small>м</small>";
+      setStatus("ok","В эфире");
       tick();
     });
 
-    function setStatus(kind, text){
-      vStatusEl.className = "chip" + (kind==="dead" ? " dead" : kind==="warn" ? " warn" : "");
-      vStatusText.textContent = text;
-    }
+    function setStatus(kind,text){ vStatusEl.className="chip"+(kind==="dead"?" dead":kind==="warn"?" warn":""); vStatusText.textContent=text; }
 
-    var tickTimer = setInterval(tick, 1000);
+    setInterval(tick,1000);
     function tick(){
-      if (!lastData){ return; }
-      var age = Math.round((Date.now() - lastData.t)/1000);
-      document.getElementById("vAge").textContent = age < 2 ? "сейчас" : (age + " с");
-      if (lastData.ends && Date.now() > lastData.ends){
-        setStatus("dead", "Трансляция завершена");
-      } else if (age*1000 > STALE_MS){
-        setStatus("warn", "Нет свежих данных");
-      } else {
-        setStatus("ok", "В эфире");
-      }
+      if(!lastData) return;
+      var age=Math.round((Date.now()-lastData.t)/1000);
+      document.getElementById("vAge").textContent = age<2 ? "сейчас" : age+" с";
+      if(lastData.ends && Date.now()>lastData.ends) setStatus("dead","Трансляция завершена");
+      else if(age*1000>STALE_MS) setStatus("warn","Нет свежих данных");
+      else setStatus("ok","В эфире");
     }
+  }
+
+  /* ============================================================
+     Яндекс.Карты (JS API 2.1)
+     ============================================================ */
+  function loadYmaps(key){
+    return new Promise(function(res,rej){
+      var s=document.createElement("script");
+      s.src="https://api-maps.yandex.ru/2.1/?apikey="+encodeURIComponent(key)+"&lang=ru_RU";
+      s.onload=function(){ res(); };
+      s.onerror=function(){ rej(new Error("Не удалось загрузить Яндекс.Карты")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function createYandexMap(){
+    return loadYmaps(YANDEX_API_KEY).then(function(){
+      return new Promise(function(res,rej){
+        if(!window.ymaps || !window.ymaps.Map) return rej(new Error("API не загрузился"));
+        window.ymaps.ready(function(){ res(window.ymaps); });
+        setTimeout(function(){ if(!window.ymaps) rej(new Error("Таймаут")); }, 12000);
+      });
+    }).then(function(ymaps){
+      var map = new ymaps.Map("map", {
+        center:[0,0], zoom:2, controls:["zoomControl","geolocationControl"]
+      });
+      map.options.set("suppressMapOpenBlock", true);
+
+      var pm = new ymaps.Placemark([0,0], {}, {
+        preset:"islands#greenDotIcon", iconColor:"#22c55e"
+      });
+      map.geoObjects.add(pm);
+
+      var circle = new ymaps.Circle([[0,0], 20], {}, {
+        fillColor:"#22c55e33", strokeColor:"#22c55e", strokeOpacity:.7, strokeWidth:1
+      });
+
+      var line = new ymaps.Polyline([], {}, { strokeColor:"22c55e", strokeWidth:4, strokeOpacity:.8 });
+      map.geoObjects.add(line);
+
+      var trailPts=[], haveCircle=false;
+
+      function setPos(lat,lon,acc){
+        pm.geometry.setCoordinates([lat,lon]);
+        trailPts.push([lat,lon]);
+        if(trailPts.length>800) trailPts=trailPts.slice(-800);
+        if(trailPts.length>=2){ try{ line.geometry.setCoordinates(trailPts); }catch(e){} }
+        if(acc!=null){
+          var c=[[lat,lon], Math.min(Math.max(acc,10),300)];
+          if(!haveCircle){ circle.geometry.setCoordinates(c); map.geoObjects.add(circle); haveCircle=true; }
+          else circle.geometry.setCoordinates(c);
+        }
+      }
+      function addTrailPoint(){ /* trail update handled in setPos */ }
+      function flyTo(lat,lon,zoom){ try{ map.setCenter([lat,lon], zoom||map.getZoom(), {duration:400}); }catch(e){} }
+
+      return { setPos:setPos, addTrailPoint:addTrailPoint, flyTo:flyTo };
+    });
   }
 
   /* ---------- helpers ---------- */
-  function makeRoom(){
-    var s = "";
-    var chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-    for (var i=0;i<9;i++) s += chars[Math.floor(Math.random()*chars.length)];
-    return s;
-  }
+  function makeRoom(){ var s="",c="abcdefghijklmnopqrstuvwxyz0123456789"; for(var i=0;i<9;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
   function haversine(lat1,lon1,lat2,lon2){
-    var R=6371000, toRad=Math.PI/180;
-    var dLat=(lat2-lat1)*toRad, dLon=(lon2-lon1)*toRad;
-    var a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(lat1*toRad)*Math.cos(lat2*toRad)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    var R=6371000,t=Math.PI/180;
+    var dLat=(lat2-lat1)*t, dLon=(lon2-lon1)*t;
+    var a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(lat1*t)*Math.cos(lat2*t)*Math.sin(dLon/2)*Math.sin(dLon/2);
     return 2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
   }
   function copyText(t){
-    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
-    return new Promise(function(res, rej){
+    if(navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function(res,rej){
       var ta=document.createElement("textarea"); ta.value=t; ta.style.position="fixed"; ta.style.opacity="0";
       document.body.appendChild(ta); ta.select();
       try{ document.execCommand("copy"); res(); }catch(e){ rej(e); }
