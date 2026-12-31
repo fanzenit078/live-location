@@ -84,7 +84,7 @@
 <!-- ================= BROADCASTER ================= -->
 <div id="broadcaster" class="wrap">
   <h1>Поделиться местоположением</h1>
-  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 12]</span></p>
+  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 13]</span></p>
 
   <div class="card" id="setup">
     <div class="label">Ваше имя (необязательно)</div>
@@ -138,6 +138,7 @@
     <div class="who" id="vWho">Трансляция местоположения</div>
     <div class="hint" id="vRoom"></div>
     <div class="hint" id="vChan">Каналы: —</div>
+    <div class="hint" id="vProbe"></div>
     <div class="grid">
       <div><div class="k">Скорость</div><div class="v" id="vSpeed">— <small>км/ч</small></div></div>
       <div><div class="k">Точность</div><div class="v" id="vAcc">— <small>м</small></div></div>
@@ -165,7 +166,7 @@
 
   var params = new URLSearchParams(location.search);
   var room = params.get("room");
-  var BUILD = "12";
+  var BUILD = "13";
 
   var toastEl = document.getElementById("toast");
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); setTimeout(function(){ toastEl.classList.remove("show"); }, 1800); }
@@ -438,6 +439,44 @@
         var d; try{ d=JSON.parse(m.message); }catch(e){ return; }
         handleData(d,"ntfy");
       };
+    })();
+
+    // Канал 3: ntfy через обычный HTTPS-опрос (fetch, порт 443) — проходит там, где режут WebSocket/SSE
+    var lastPoll = Date.now();
+    setInterval(function(){
+      var sinceSec = Math.max(2, Math.floor((Date.now()-lastPoll)/1000)+1);
+      lastPoll = Date.now();
+      fetch("https://ntfy.sh/"+ntfyTopic+"/json?poll=1&since="+sinceSec+"s", {cache:"no-store"})
+        .then(function(r){ if(r && r.ok){ chanState.ntfy="есть"; return r.text(); } return ""; })
+        .then(function(txt){
+          if(!txt) return;
+          txt.split("\n").forEach(function(line){
+            line=line.trim(); if(!line) return;
+            var m; try{ m=JSON.parse(line); }catch(e){ return; }
+            if(m.event!=="message") return;
+            var d; try{ d=JSON.parse(m.message); }catch(e){ return; }
+            handleData(d,"poll");
+          });
+        })
+        .catch(function(){ if(chanState.ntfy!=="есть") chanState.ntfy="нет"; })
+        .then(updChan);
+    }, 3000);
+
+    // Мини-тест доступности сервисов (видно, что режет сеть без VPN)
+    (function probe(){
+      var hosts = [
+        ["ntfy", "https://ntfy.sh/"],
+        ["broker.emqx.io", "https://broker.emqx.io/"],
+        ["github(страница)", "https://fanzenit078.github.io/"]
+      ];
+      var res = {};
+      function render(){ document.getElementById("vProbe").textContent = "Проверка сети: " + Object.keys(res).map(function(k){ return k+" "+res[k]; }).join(" · "); }
+      hosts.forEach(function(h){
+        var done=false;
+        var t=setTimeout(function(){ if(!done){ res[h[0]]="таймаут"; render(); } }, 6000);
+        fetch(h[1], {mode:"no-cors", cache:"no-store"}).then(function(){ done=true; clearTimeout(t); res[h[0]]="есть"; render(); })
+          .catch(function(){ done=true; clearTimeout(t); res[h[0]]="нет"; render(); });
+      });
     })();
 
     waitUI();
