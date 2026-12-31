@@ -165,6 +165,7 @@
 
   var params = new URLSearchParams(location.search);
   var room = params.get("room");
+  var BUILD = "11";
 
   var toastEl = document.getElementById("toast");
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); setTimeout(function(){ toastEl.classList.remove("show"); }, 1800); }
@@ -220,7 +221,7 @@
         var u = new URL(location.href);
         u.searchParams.set("room", roomId);
         document.getElementById("shareLink").value = u.toString();
-        document.getElementById("roomInfo").textContent = "Код комнаты: " + roomId + " · сборка 9";
+        document.getElementById("roomInfo").textContent = "Код комнаты: " + roomId + " · сборка " + BUILD;
 
         document.getElementById("setup").classList.add("hide");
         document.getElementById("live").classList.remove("hide");
@@ -382,7 +383,7 @@
     // --- приём позиции: MQTT + ntfy (SSE, обычный HTTPS) ---
     var chanState = { mqtt:"…", ntfy:"…" };
     function updChan(){
-      document.getElementById("vChan").textContent = "Каналы: MQTT "+chanState.mqtt+" · ntfy "+chanState.ntfy+" · сборка 10";
+      document.getElementById("vChan").textContent = "Каналы: MQTT "+chanState.mqtt+" · ntfy "+chanState.ntfy+" · сборка "+BUILD;
     }
 
     function handleData(d, channel){
@@ -413,7 +414,7 @@
 
     var WAIT_TEXT = "Ждём данные. Тот, кто делится, должен держать свою страницу открытой и разрешить геолокацию.";
     function waitUI(){ setStatus("wait","Ждём данные…"); document.getElementById("vWho").textContent = WAIT_TEXT; }
-    document.getElementById("vRoom").textContent = "Комната: " + room;
+    document.getElementById("vRoom").textContent = "Комната: " + room + " · сборка " + BUILD;
     updChan();
 
     // Канал 1: MQTT (broker.emqx.io)
