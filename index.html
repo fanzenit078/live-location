@@ -193,7 +193,7 @@
     function showErr(t){ errEl.textContent = t; errEl.classList.remove("hide"); }
     function hideErr(){ errEl.classList.add("hide"); }
 
-    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null;
+    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null;
     var lastPos=null, prevFix=null, endsAt=0;
 
     document.getElementById("startBtn").onclick = function(){
@@ -218,6 +218,17 @@
 
         document.getElementById("setup").classList.add("hide");
         document.getElementById("live").classList.remove("hide");
+        document.getElementById("liveStatus").textContent = "Ожидаем сигнал GPS…";
+
+        // Не даём телефону уснуть, пока идёт трансляция (где браузер это умеет)
+        if (navigator.wakeLock && navigator.wakeLock.request){
+          navigator.wakeLock.request("screen").then(function(w){ wakeLock = w; }).catch(function(){});
+          document.addEventListener("visibilitychange", function(){
+            if (document.visibilityState === "visible" && navigator.wakeLock && navigator.wakeLock.request){
+              navigator.wakeLock.request("screen").then(function(w){ wakeLock = w; }).catch(function(){});
+            }
+          });
+        }
 
         watchId = navigator.geolocation.watchPosition(onFix, onGeoErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
         timer = setInterval(publish, PUBLISH_MS);
@@ -253,6 +264,8 @@
         };
         var el=kmh(lastPos.spd);
         document.getElementById("bSpeed").innerHTML = (el==null?"—":Math.round(el)) + " <small>км/ч</small>";
+        if (document.getElementById("liveStatus").textContent === "Ожидаем сигнал GPS…")
+          document.getElementById("liveStatus").textContent = "Трансляция идёт";
       }
       function onGeoErr(e){
         var msg="Не удалось получить местоположение.";
@@ -281,7 +294,7 @@
         shareRow.appendChild(a);
       }
       var shareUrl = document.getElementById("shareLink").value;
-      addShare("WhatsApp", "https://wa.me/?text=" + encodeURIComponent("Смотри, где я сейчас: " + shareUrl));
+      addShare("MAX", "https://max.ru/:share?text=" + encodeURIComponent("Смотри, где я сейчас: " + shareUrl));
       addShare("Telegram", "https://t.me/share/url?url=" + encodeURIComponent(shareUrl) + "&text=" + encodeURIComponent("Смотри, где я сейчас"));
       if(navigator.share){
         var aMore = document.createElement("a");
@@ -302,6 +315,7 @@
         if(timer) clearInterval(timer);
         if(stopTimeout) clearTimeout(stopTimeout);
         if(countdownTimer) clearTimeout(countdownTimer);
+        try{ if(wakeLock && wakeLock.release) wakeLock.release(); }catch(e){}
         document.getElementById("liveStatus").textContent=reason;
         document.getElementById("live").querySelector(".dot").style.background="#93a1b0";
         document.getElementById("stopBtn").disabled=true;
@@ -342,7 +356,11 @@
     var client = mqtt.connect(BROKER, { clientId:"loc-sub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
     var topic = TOPIC_BASE + room;
 
-    client.on("connect", function(){ setStatus("wait","Ждём данные…"); client.subscribe(topic, {qos:0}); });
+    client.on("connect", function(){
+      setStatus("wait","Ждём данные…");
+      document.getElementById("vWho").textContent = "Ждём данные. Тот, кто делится, должен держать свою страницу открытой и разрешить геолокацию.";
+      client.subscribe(topic, {qos:0});
+    });
     client.on("error", function(){ setStatus("dead","Нет связи с сервером"); });
     client.on("message", function(t, payload){
       var d; try{ d=JSON.parse(payload.toString()); }catch(e){ return; }
