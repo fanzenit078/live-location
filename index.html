@@ -378,21 +378,21 @@
 
   function createYandexMap(){
     return loadYmaps().then(function(){
-      if(window.ymaps && window.ymaps.Map){
-        return new Promise(function(res,rej){
-          var done=false;
-          window.ymaps.ready(function(){ done=true; res(window.ymaps); });
-          setTimeout(function(){ if(!done) rej(new Error("Яндекс.Карты не ответили за 10 секунд")); }, 10000);
-        });
+      // ВАЖНО: в JS API 2.1 классы (ymaps.Map и др.) доступны только внутри ymaps.ready.
+      if(!window.ymaps){
+        return fetch(yandexLoaderUrl(), {cache:"no-store"})
+          .then(function(r){ return r.text(); })
+          .then(function(t){ throw new Error("ymaps не определён. Ответ Яндекс: " + t.slice(0,200).replace(/\s+/g," ")); })
+          .catch(function(e){
+            if(e && e.message && e.message.indexOf("ymaps не определён")===0) throw e;
+            throw new Error("ymaps не определён (ответ сервера не читается)");
+          });
       }
-      // ymaps не появился — попробуем прочитать, что именно вернул Яндекс
-      return fetch(yandexLoaderUrl(), {cache:"no-store"})
-        .then(function(r){ return r.text(); })
-        .then(function(t){ throw new Error("ymaps не определён. Ответ Яндекс: " + t.slice(0,300).replace(/\s+/g," ")); })
-        .catch(function(e){
-          if(e && e.message && e.message.indexOf("ymaps не определён")===0) throw e;
-          throw new Error("ymaps не определён (ответ сервера не читается)");
-        });
+      return new Promise(function(res,rej){
+        var done=false;
+        window.ymaps.ready(function(){ done=true; res(window.ymaps); });
+        setTimeout(function(){ if(!done) rej(new Error("Яндекс.Карты не ответили за 10 секунд")); }, 10000);
+      });
     }).then(function(ymaps){
       var map = new ymaps.Map("map", {
         center:[0,0], zoom:2, controls:["zoomControl","geolocationControl"]
