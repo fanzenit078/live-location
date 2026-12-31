@@ -84,7 +84,7 @@
 <!-- ================= BROADCASTER ================= -->
 <div id="broadcaster" class="wrap">
   <h1>Поделиться местоположением</h1>
-  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса.</p>
+  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 12]</span></p>
 
   <div class="card" id="setup">
     <div class="label">Ваше имя (необязательно)</div>
@@ -165,7 +165,7 @@
 
   var params = new URLSearchParams(location.search);
   var room = params.get("room");
-  var BUILD = "11";
+  var BUILD = "12";
 
   var toastEl = document.getElementById("toast");
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); setTimeout(function(){ toastEl.classList.remove("show"); }, 1800); }
