@@ -84,7 +84,7 @@
 <!-- ================= BROADCASTER ================= -->
 <div id="broadcaster" class="wrap">
   <h1>Поделиться местоположением</h1>
-  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 13]</span></p>
+  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 14]</span></p>
 
   <div class="card" id="setup">
     <div class="label">Ваше имя (необязательно)</div>
@@ -166,7 +166,7 @@
 
   var params = new URLSearchParams(location.search);
   var room = params.get("room");
-  var BUILD = "13";
+  var BUILD = "14";
 
   var toastEl = document.getElementById("toast");
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); setTimeout(function(){ toastEl.classList.remove("show"); }, 1800); }
@@ -199,7 +199,7 @@
     function showErr(t){ errEl.textContent = t; errEl.classList.remove("hide"); }
     function hideErr(){ errEl.classList.add("hide"); }
 
-    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null, sentCount=0, ntfyOk=0, ntfyFail=0;
+    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null, sentCount=0, ntfyOk=0, ntfyFail=0, ntfySkip=0, lastNtfy="";
     var lastPos=null, prevFix=null, endsAt=0;
 
     document.getElementById("startBtn").onclick = function(){
@@ -285,19 +285,36 @@
       function updSend(){
         document.getElementById("sendInfo").textContent =
           "Отправлено: "+sentCount+" · MQTT: "+(client.connected?"есть":"нет")+
-          " · ntfy: ok "+ntfyOk+", ошибок "+ntfyFail;
+          " · ntfy: ok "+ntfyOk+", пропуск "+ntfySkip+", ошибок "+ntfyFail+" "+lastNtfy;
+      }
+      // ntfy.sh: не чаще одного запроса в 15 с (лимит сервиса), плюс пауза при 429
+      var lastNtfySent=0, ntfyBackoff=0;
+      function publishNtfy(body){
+        var now=Date.now();
+        if(now < ntfyBackoff){ ntfySkip++; updSend(); return; }
+        if(now - lastNtfySent < 15000){ ntfySkip++; updSend(); return; }
+        lastNtfySent=now;
+        try{
+          fetch("https://ntfy.sh/"+ntfyTopic, {method:"POST", body:body})
+            .then(function(r){
+              if(r && r.ok){ ntfyOk++; lastNtfy=""; }
+              else {
+                ntfyFail++;
+                lastNtfy="(HTTP "+(r?r.status:"?")+")";
+                if(r && r.status===429){ ntfyBackoff=Date.now()+60000; }
+              }
+              updSend();
+            })
+            .catch(function(){ ntfyFail++; ntfyBackoff=Date.now()+30000; updSend(); });
+        }catch(e){}
+        updSend();
       }
       function publish(){
         if(!lastPos) return;
         var body = JSON.stringify(lastPos);
         try{ client.publish(topic, body, {retain:true, qos:0}); }catch(e){}
         sentCount++;
-        try{
-          fetch("https://ntfy.sh/"+ntfyTopic, {method:"POST", body:body})
-            .then(function(r){ if(r && r.ok) ntfyOk++; else ntfyFail++; updSend(); })
-            .catch(function(){ ntfyFail++; updSend(); });
-        }catch(e){}
-        updSend();
+        publishNtfy(body);
       }
       function publishEnded(){
         var body = JSON.stringify({ended:Date.now()});
@@ -460,7 +477,7 @@
         })
         .catch(function(){ if(chanState.ntfy!=="есть") chanState.ntfy="нет"; })
         .then(updChan);
-    }, 3000);
+    }, 6000);
 
     // Мини-тест доступности сервисов (видно, что режет сеть без VPN)
     (function probe(){
