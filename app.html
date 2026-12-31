@@ -84,7 +84,7 @@
 <!-- ================= BROADCASTER ================= -->
 <div id="broadcaster" class="wrap">
   <h1>Поделиться местоположением</h1>
-  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 14]</span></p>
+  <p class="sub">Выберите, как долго транслировать, и отправьте ссылку человеку — он увидит вашу точку и скорость на карте Яндекса. <span style="opacity:.7">[Сборка 15]</span></p>
 
   <div class="card" id="setup">
     <div class="label">Ваше имя (необязательно)</div>
@@ -160,13 +160,20 @@
   var YANDEX_API_KEY = "743416a8-78a6-4ff2-a0d1-e168828cd3a7";
 
   var BROKER = "wss://broker.emqx.io:8084/mqtt"; // публичный брокер, без регистрации
+  // Несколько брокеров сразу: если провайдер режет порт/сервис, сработает другой.
+  // Важно: eclipseprojects слушает 443 — обычно не блокируется.
+  var BROKERS = [
+    "wss://mqtt.eclipseprojects.io/mqtt",
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt"
+  ];
   var TOPIC_BASE = "eesel-live-location/";
   var PUBLISH_MS = 5000;
   var STALE_MS   = 20000;
 
   var params = new URLSearchParams(location.search);
   var room = params.get("room");
-  var BUILD = "14";
+  var BUILD = "15";
 
   var toastEl = document.getElementById("toast");
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); setTimeout(function(){ toastEl.classList.remove("show"); }, 1800); }
@@ -212,11 +219,18 @@
 
       var roomId = makeRoom();
       var name = (document.getElementById("name").value||"").trim();
-      var client = mqtt.connect(BROKER, { clientId: "loc-pub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
+      var clients = BROKERS.map(function(u,i){
+        return mqtt.connect(u, { clientId: "loc-pub-"+i+"-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
+      });
       var topic = TOPIC_BASE + roomId;
       var ntfyTopic = TOPIC_BASE.replace("/","-") + roomId;
+      var startedOnce=false;
+      function mqttConnected(){ return clients.some(function(c){ return c.connected; }); }
 
+      clients.forEach(function(client){
       client.on("connect", function(){
+        if(startedOnce) return;
+        startedOnce=true;
         endsAt = chosen ? Date.now() + chosen*60000 : 0;
 
         var u = new URL(location.href);
@@ -252,7 +266,8 @@
           document.getElementById("bLeft").textContent = "∞";
         }
       });
-      client.on("error", function(){ showErr("Не удалось подключиться к серверу трансляции. Проверьте интернет и попробуйте снова."); });
+      client.on("error", function(){ /* один из брокеров недоступен — пробуем остальные */ });
+      });
 
       function onFix(p){
         var spd = p.coords.speed;
@@ -284,7 +299,7 @@
       }
       function updSend(){
         document.getElementById("sendInfo").textContent =
-          "Отправлено: "+sentCount+" · MQTT: "+(client.connected?"есть":"нет")+
+          "Отправлено: "+sentCount+" · MQTT: "+(mqttConnected()?"есть":"нет")+" из "+clients.length+
           " · ntfy: ok "+ntfyOk+", пропуск "+ntfySkip+", ошибок "+ntfyFail+" "+lastNtfy;
       }
       // ntfy.sh: не чаще одного запроса в 15 с (лимит сервиса), плюс пауза при 429
@@ -312,13 +327,13 @@
       function publish(){
         if(!lastPos) return;
         var body = JSON.stringify(lastPos);
-        try{ client.publish(topic, body, {retain:true, qos:0}); }catch(e){}
+        clients.forEach(function(c){ try{ c.publish(topic, body, {retain:true, qos:0}); }catch(e){} });
         sentCount++;
         publishNtfy(body);
       }
       function publishEnded(){
         var body = JSON.stringify({ended:Date.now()});
-        try{ client.publish(topic, body, {retain:true}); }catch(e){}
+        clients.forEach(function(c){ try{ c.publish(topic, body, {retain:true}); }catch(e){} });
         try{ fetch("https://ntfy.sh/"+ntfyTopic, {method:"POST", body:body}).catch(function(){}); }catch(e){}
       }
       function tickCountdown(){
@@ -365,7 +380,7 @@
         document.getElementById("liveStatus").textContent=reason;
         document.getElementById("live").querySelector(".dot").style.background="#93a1b0";
         document.getElementById("stopBtn").disabled=true;
-        setTimeout(function(){ try{ client.end(true); }catch(e){} }, 800);
+        setTimeout(function(){ clients.forEach(function(c){ try{ c.end(true); }catch(e){} }); }, 800);
       }
     };
   }
@@ -435,12 +450,12 @@
     document.getElementById("vRoom").textContent = "Комната: " + room + " · сборка " + BUILD;
     updChan();
 
-    // Канал 1: MQTT (broker.emqx.io)
-    var client = mqtt.connect(BROKER, { clientId:"loc-sub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
-    client.on("connect", function(){ chanState.mqtt="есть"; updChan(); client.subscribe(TOPIC_BASE + room, {qos:0}); });
-    client.on("error", function(){ chanState.mqtt="нет"; updChan(); });
-    client.on("close", function(){ chanState.mqtt="нет"; updChan(); });
-    client.on("message", function(t, payload){ var d; try{ d=JSON.parse(payload.toString()); }catch(e){ return; } handleData(d,"mqtt"); });
+    // Канал 1: MQTT — слушаем сразу несколько брокеров
+    BROKERS.forEach(function(u,i){
+      var c = mqtt.connect(u, { clientId:"loc-sub-"+i+"-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
+      c.on("connect", function(){ if(chanState.mqtt!=="есть"){ chanState.mqtt="есть"; updChan(); } c.subscribe(TOPIC_BASE + room, {qos:0}); });
+      c.on("message", function(t, payload){ var d; try{ d=JSON.parse(payload.toString()); }catch(e){ return; } handleData(d,"mqtt"); });
+    });
 
     // Канал 2: ntfy через SSE (обычный HTTPS, самый совместимый)
     var ntfyTopic = TOPIC_BASE.replace("/","-") + room;
