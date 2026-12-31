@@ -137,6 +137,7 @@
   <div class="panel">
     <div class="who" id="vWho">Трансляция местоположения</div>
     <div class="hint" id="vRoom"></div>
+    <div class="hint" id="vChan">Каналы: —</div>
     <div class="grid">
       <div><div class="k">Скорость</div><div class="v" id="vSpeed">— <small>км/ч</small></div></div>
       <div><div class="k">Точность</div><div class="v" id="vAcc">— <small>м</small></div></div>
@@ -196,7 +197,7 @@
     function showErr(t){ errEl.textContent = t; errEl.classList.remove("hide"); }
     function hideErr(){ errEl.classList.add("hide"); }
 
-    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null, sentCount=0;
+    var watchId=null, timer=null, stopTimeout=null, countdownTimer=null, wakeLock=null, sentCount=0, ntfyOk=0, ntfyFail=0;
     var lastPos=null, prevFix=null, endsAt=0;
 
     document.getElementById("startBtn").onclick = function(){
@@ -279,13 +280,22 @@
         else if(e&&e.code===3) msg="Не удалось определить местоположение вовремя. Попробуйте ещё раз.";
         showErr(msg);
       }
+      function updSend(){
+        document.getElementById("sendInfo").textContent =
+          "Отправлено: "+sentCount+" · MQTT: "+(client.connected?"есть":"нет")+
+          " · ntfy: ok "+ntfyOk+", ошибок "+ntfyFail;
+      }
       function publish(){
         if(!lastPos) return;
         var body = JSON.stringify(lastPos);
         try{ client.publish(topic, body, {retain:true, qos:0}); }catch(e){}
         sentCount++;
-        try{ fetch("https://ntfy.sh/"+ntfyTopic, {method:"POST", body:body}).catch(function(){}); }catch(e){}
-        document.getElementById("sendInfo").textContent = "Отправлено пакетов: " + sentCount + " · MQTT: " + (client.connected ? "связь есть" : "нет связи");
+        try{
+          fetch("https://ntfy.sh/"+ntfyTopic, {method:"POST", body:body})
+            .then(function(r){ if(r && r.ok) ntfyOk++; else ntfyFail++; updSend(); })
+            .catch(function(){ ntfyFail++; updSend(); });
+        }catch(e){}
+        updSend();
       }
       function publishEnded(){
         var body = JSON.stringify({ended:Date.now()});
@@ -369,7 +379,12 @@
         ". Проверьте: ключ подключён к продукту JavaScript API и в «Ограничении по HTTP Referer» указан fanzenit078.github.io.");
     });
 
-    // --- приём позиции по двум каналам: MQTT и ntfy ---
+    // --- приём позиции: MQTT + ntfy (SSE, обычный HTTPS) ---
+    var chanState = { mqtt:"…", ntfy:"…" };
+    function updChan(){
+      document.getElementById("vChan").textContent = "Каналы: MQTT "+chanState.mqtt+" · ntfy "+chanState.ntfy+" · сборка 10";
+    }
+
     function handleData(d, channel){
       if(!d) return;
       if(d.ended){
@@ -378,43 +393,51 @@
         return;
       }
       lastData=d;
-      if(mapApi){
-        mapApi.setPos(d.lat,d.lon,d.acc);
-        mapApi.addTrailPoint(d.lat,d.lon);
-        if(first || follow){ mapApi.flyTo(d.lat,d.lon, first?16:undefined); first=false; }
-      }
+
+      // Сначала текст и метрики — карта не должна мешать приёму данных
       document.getElementById("vWho").textContent = d.name ? "Местоположение: "+d.name : "Трансляция местоположения";
       var el=kmh(d.spd);
       document.getElementById("vSpeed").innerHTML = (el==null?"—":Math.round(el)) + " <small>км/ч</small>";
       document.getElementById("vAcc").innerHTML = (d.acc==null?"—":d.acc) + " <small>м</small>";
       setStatus("ok","В эфире" + (channel ? " · "+channel : ""));
+
+      // Потом карта — любые её сбои не глушат данные
+      if(mapApi){
+        try{
+          mapApi.setPos(d.lat,d.lon,d.acc);
+          if(first || follow){ mapApi.flyTo(d.lat,d.lon, first?16:undefined); first=false; }
+        }catch(e){ setProvider("Карта: ошибка отрисовки"); }
+      }
       tick();
     }
 
     var WAIT_TEXT = "Ждём данные. Тот, кто делится, должен держать свою страницу открытой и разрешить геолокацию.";
     function waitUI(){ setStatus("wait","Ждём данные…"); document.getElementById("vWho").textContent = WAIT_TEXT; }
-    document.getElementById("vRoom").textContent = "Комната: " + room + " · сборка 9";
+    document.getElementById("vRoom").textContent = "Комната: " + room;
+    updChan();
 
     // Канал 1: MQTT (broker.emqx.io)
     var client = mqtt.connect(BROKER, { clientId:"loc-sub-"+Math.random().toString(16).slice(2,10), reconnectPeriod:2000, connectTimeout:8000 });
-    client.on("connect", function(){ client.subscribe(TOPIC_BASE + room, {qos:0}); });
+    client.on("connect", function(){ chanState.mqtt="есть"; updChan(); client.subscribe(TOPIC_BASE + room, {qos:0}); });
+    client.on("error", function(){ chanState.mqtt="нет"; updChan(); });
+    client.on("close", function(){ chanState.mqtt="нет"; updChan(); });
     client.on("message", function(t, payload){ var d; try{ d=JSON.parse(payload.toString()); }catch(e){ return; } handleData(d,"mqtt"); });
 
-    // Канал 2: ntfy (обычный HTTPS/WSS, порт 443)
+    // Канал 2: ntfy через SSE (обычный HTTPS, самый совместимый)
     var ntfyTopic = TOPIC_BASE.replace("/","-") + room;
-    function openNtfy(){
-      var ws;
-      try{ ws = new WebSocket("wss://ntfy.sh/"+ntfyTopic+"/ws?since=2m"); }catch(e){ return; }
-      ws.onmessage = function(ev){
+    (function openNtfySSE(){
+      var es;
+      try{ es = new EventSource("https://ntfy.sh/"+ntfyTopic+"/sse?since=2m"); }
+      catch(e){ chanState.ntfy="нет"; updChan(); return; }
+      es.onopen = function(){ chanState.ntfy="есть"; updChan(); };
+      es.onerror = function(){ chanState.ntfy="нет"; updChan(); };
+      es.onmessage = function(ev){
         var m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
         if(m.event !== "message") return;
         var d; try{ d=JSON.parse(m.message); }catch(e){ return; }
         handleData(d,"ntfy");
       };
-      ws.onerror = function(){ try{ ws.close(); }catch(e){} };
-      ws.onclose = function(){ setTimeout(openNtfy, 3000); };
-    }
-    openNtfy();
+    })();
 
     waitUI();
 
