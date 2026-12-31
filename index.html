@@ -363,24 +363,36 @@
   /* ============================================================
      Яндекс.Карты (JS API 2.1)
      ============================================================ */
-  function loadYmaps(key){
+  function yandexLoaderUrl(){
+    return "https://api-maps.yandex.ru/2.1/?apikey="+encodeURIComponent(YANDEX_API_KEY)+"&lang=ru_RU";
+  }
+  function loadYmaps(){
     return new Promise(function(res,rej){
       var s=document.createElement("script");
-      s.src="https://api-maps.yandex.ru/2.1/?apikey="+encodeURIComponent(key)+"&lang=ru_RU";
+      s.src=yandexLoaderUrl();
       s.onload=function(){ res(); };
-      s.onerror=function(){ rej(new Error("Не удалось загрузить Яндекс.Карты")); };
+      s.onerror=function(){ rej(new Error("скрипт Яндекс.Карт не загрузился (сеть или блокировка)")); };
       document.head.appendChild(s);
     });
   }
 
   function createYandexMap(){
-    return loadYmaps(YANDEX_API_KEY).then(function(){
-      return new Promise(function(res,rej){
-        var done=false;
-        if(!window.ymaps || !window.ymaps.Map) return rej(new Error("API не загрузился"));
-        window.ymaps.ready(function(){ done=true; res(window.ymaps); });
-        setTimeout(function(){ if(!done) rej(new Error("Яндекс не ответил за 10 секунд")); }, 10000);
-      });
+    return loadYmaps().then(function(){
+      if(window.ymaps && window.ymaps.Map){
+        return new Promise(function(res,rej){
+          var done=false;
+          window.ymaps.ready(function(){ done=true; res(window.ymaps); });
+          setTimeout(function(){ if(!done) rej(new Error("Яндекс.Карты не ответили за 10 секунд")); }, 10000);
+        });
+      }
+      // ymaps не появился — попробуем прочитать, что именно вернул Яндекс
+      return fetch(yandexLoaderUrl(), {cache:"no-store"})
+        .then(function(r){ return r.text(); })
+        .then(function(t){ throw new Error("ymaps не определён. Ответ Яндекс: " + t.slice(0,300).replace(/\s+/g," ")); })
+        .catch(function(e){
+          if(e && e.message && e.message.indexOf("ymaps не определён")===0) throw e;
+          throw new Error("ymaps не определён (ответ сервера не читается)");
+        });
     }).then(function(ymaps){
       var map = new ymaps.Map("map", {
         center:[0,0], zoom:2, controls:["zoomControl","geolocationControl"]
