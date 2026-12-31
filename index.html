@@ -48,6 +48,10 @@
   .linkbox input{font-size:13px}
   .copy{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:0 16px;cursor:pointer;white-space:nowrap}
   .copy:hover{border-color:var(--accent)}
+  .shareRow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .shareRow a{flex:1;min-width:120px;text-align:center;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px;font-size:14px;text-decoration:none;cursor:pointer}
+  .shareRow a:hover{border-color:var(--accent)}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent);color:#04120a;font-weight:600;padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;font-size:14px;z-index:9999}
   .toast.show{opacity:1}
   .err{background:#3b1416;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
@@ -104,6 +108,8 @@
       <input type="text" id="shareLink" readonly>
       <button class="copy" id="copyBtn">Копировать</button>
     </div>
+    <div class="shareRow" id="shareRow"></div>
+    <div class="hint" id="shareHint">Отправьте ссылку любым удобным способом — человек по ней увидит вашу точку на карте.</div>
     <button class="ghost" id="stopBtn">Остановить трансляцию</button>
   </div>
 </div>
@@ -266,11 +272,26 @@
       document.getElementById("copyBtn").onclick=function(){
         copyText(document.getElementById("shareLink").value).then(function(){toast("Ссылка скопирована");},function(){toast("Скопируйте вручную");});
       };
+
+      // Кнопки «отправить» — обычные ссылки, работают везде (системное окно «Поделиться» на ПК часто не открывается)
+      var shareRow = document.getElementById("shareRow");
+      function addShare(label, href){
+        var a = document.createElement("a");
+        a.textContent = label; a.href = href; a.target = "_blank"; a.rel = "noopener";
+        shareRow.appendChild(a);
+      }
+      var shareUrl = document.getElementById("shareLink").value;
+      addShare("WhatsApp", "https://wa.me/?text=" + encodeURIComponent("Смотри, где я сейчас: " + shareUrl));
+      addShare("Telegram", "https://t.me/share/url?url=" + encodeURIComponent(shareUrl) + "&text=" + encodeURIComponent("Смотри, где я сейчас"));
       if(navigator.share){
-        var sb=document.createElement("button");
-        sb.className="ghost"; sb.textContent="Отправить ссылку…";
-        sb.onclick=function(){ navigator.share({title:"Моё местоположение", text:"Смотри, где я сейчас:", url:document.getElementById("shareLink").value}).catch(function(){}); };
-        document.getElementById("live").appendChild(sb);
+        var aMore = document.createElement("a");
+        aMore.textContent = "Ещё…"; aMore.href = "#";
+        aMore.onclick = function(ev){
+          ev.preventDefault();
+          navigator.share({title:"Моё местоположение", text:"Смотри, где я сейчас:", url:shareUrl})
+            .catch(function(err){ if(!err || err.name!=="AbortError"){ copyText(shareUrl).then(function(){ toast("Ссылка скопирована"); }); } });
+        };
+        shareRow.appendChild(aMore);
       }
       document.getElementById("stopBtn").onclick=function(){
         client.publish(topic, JSON.stringify({ended:Date.now()}), {retain:true});
